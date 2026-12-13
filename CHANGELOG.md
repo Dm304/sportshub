@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.9
+
+- Serve recent verified Live Now results while refreshing sources in the background. This reduces Home timeouts on NuvioTVOS and phones.
+- With verification enabled, limit the initial wait for live checks to the remaining portion of six seconds. On a cold start Live Now may be empty until checks complete. The next catalog request can pick up the results.
+
 ## 0.4.8
 
 - Show the identified sport in Other Sports details, including handball, floorball, and table tennis. Route pro wrestling to Combat Sports.

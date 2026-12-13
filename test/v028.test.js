@@ -1177,6 +1177,15 @@ test('Live Now returns confirmed cards on the first request even when fast respo
   assert.deepEqual((await get('/manifest.json')).catalogs.map(row => row.id), ['live_now', 'sport_mma']);
   assert.deepEqual((await get('/catalog/tv/sport_mma.json')).metas.map(card => card.name), ['UFC 400: Smith vs Jones']);
   await Promise.all(background);
+
+  const key = [...entries.keys()].find(url => url.includes('/live-addons/'));
+  const previous = await entries.get(key).json();
+  previous.refreshedAt -= 90000;
+  previous.events[0].name = 'Previously verified match';
+  entries.set(key, Response.json(previous));
+  assert.deepEqual((await get('/catalog/tv/live_now.json')).metas.map(card => card.name), ['Previously verified match']);
+  await Promise.all(background);
+  assert.deepEqual((await get('/catalog/tv/live_now.json')).metas.map(card => card.name), ['UFC 400: Smith vs Jones']);
 });
 
 test('external media links become playable but pages and notices remain excluded', async t => {

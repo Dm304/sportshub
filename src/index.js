@@ -684,6 +684,22 @@ async function discoveredLiveEvents(env, cacheOptions, scheduleCached, knownFixt
     })().finally(() => pendingLiveRefreshes.delete(key.url));
     pendingLiveRefreshes.set(key.url, refresh);
   }
+  if (waitUntil && waitForLiveChecks && cacheOptions.deadline) {
+    // Leave room for network latency within NuvioTVOS's eight-second Home timeout.
+    waitUntil(refresh.catch(() => {}));
+    if (previous?.events?.length && previous.refreshedAt > now - 180_000) return previous.events;
+    let timer;
+    try {
+      return await Promise.race([
+        refresh,
+        new Promise(resolve => {
+          timer = setTimeout(() => resolve([]), Math.max(1, cacheOptions.deadline - performance.now()));
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   if (liveScoreboard && previous && waitUntil && !waitForLiveChecks) {
     waitUntil(refresh.catch(() => {}));
     return previous.events;
@@ -1103,7 +1119,7 @@ async function liveCatalogEvents(schedule, env, availableCatalogs, cacheOptions,
 
 function manifest(env = {}, rows = enabledCatalogs(env.SPORTHUB_CATALOGS)) {
   return {
-    id: 'community.sportshub.live', version: '0.4.8', name: env.SPORTHUB_HOSTED ? 'Sport-O-Hub' : 'SportsHub',
+    id: 'community.sportshub.live', version: '0.4.9', name: env.SPORTHUB_HOSTED ? 'Sport-O-Hub' : 'SportsHub',
     description: 'Live sports and today’s upcoming games, with configurable stream languages.',
     resources: ['catalog', 'meta', 'stream'], types: ['tv', 'series'], idPrefixes: ['sh_'],
     catalogs: rows.map(({ id, name, extra }) => ({ type: 'tv', id, name, extra })),
@@ -1119,11 +1135,12 @@ export default {
     const hideEmptyLeagues = env.SPORTHUB_HIDE_EMPTY_LEAGUES === 'true';
     const verifyLive = env.SPORTHUB_CHECK_SCOREBOARD_STREAMS === 'true';
     const liveEnv = verifyLive ? { ...env, SPORTHUB_FAST_RESPONSES: 'false' } : env;
-    const liveOptions = { ...cacheOptions, waitForLiveChecks: verifyLive };
+    const liveOptions = { ...cacheOptions, waitForLiveChecks: verifyLive, deadline: performance.now() + 6000 };
+    const scheduleEnv = verifyLive && waitUntil ? { ...env, SPORTHUB_FAST_RESPONSES: 'true' } : env;
     if (url.pathname === '/manifest.json') {
       if (!hideEmptyLeagues) return json(manifest(env), 200, { 'cache-control': 'public, max-age=300' });
       const rows = enabledCatalogs(env.SPORTHUB_CATALOGS);
-      const schedule = await loadFixtures(liveEnv, fetchJson, cacheOptions);
+      const schedule = await loadFixtures(scheduleEnv, fetchJson, cacheOptions);
       const now = Date.now();
       const live = await liveCatalogEvents(schedule, liveEnv, rows, liveOptions, now);
       const upcoming = scheduledEvents(schedule, { id: 'upcoming_today' }, env, rows, now);
@@ -1178,7 +1195,7 @@ export default {
       const sport = catalog.sport;
       const includesLive = catalogId === 'live_now' || Boolean(sport);
       const [fixtureData, broadcasts] = await Promise.all([
-        loadFixtures(includesLive ? liveEnv : env, fetchJson, cacheOptions),
+        loadFixtures(scheduleEnv, fetchJson, cacheOptions),
         catalogId === 'upcoming_today' && String(env.SPORTHUB_POSTED_SCHEDULES) !== 'false'
           ? postedScheduleFixtures(undefined, cacheOptions) : []
       ]);
