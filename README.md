@@ -14,6 +14,18 @@ The wizard guides you through AIOStreams setup, optional catalog selection, Clou
 
 See the [0.4.9 changelog](CHANGELOG.md) and [hosted deployment instructions](hosted/README.md).
 
+### Missing streams in Nuvio or seeing fewer on TV than on your phone?
+
+Some Nuvio forks hide streams with unknown resolution. In Sport-O-Hub, choose **No minimum** and enable **Keep streams with unknown resolution**.
+
+In BobSupra’s NuvioTVOS 3.5.7, open **Settings → Playback** and make these changes.
+
+- Turn on **Preserve Addon Results & Order**.
+- Set **Stream Sort** to **Default**.
+- Turn off **Cached Only**.
+
+Other forks may use different names. Look for options to keep the add-on’s original results, allow unknown quality and disable cached-only filtering. Reopen the event to refresh the list.
+
 <details>
 <summary>Manual browser setup and troubleshooting</summary>
 
