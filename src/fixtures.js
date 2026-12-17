@@ -377,6 +377,7 @@ async function metadataSnapshot(env, fetchJson, date, now, previous, scheduleCac
   };
 }
 
+const coldFixtures = new Map();
 const pendingFixtureRefreshes = new Set();
 
 export async function loadFixtures(env, fetchJson, {
@@ -398,7 +399,11 @@ export async function loadFixtures(env, fetchJson, {
   let settingsHash;
   let previous;
   if (cache && origin) {
-    const settings = JSON.stringify([env.THESPORTSDB_API_KEY || '', env.API_SPORTS_KEY || '', timeZone, enabledCatalogs(env.SPORTHUB_CATALOGS).filter(row => row.sport === 'soccer').map(row => row.id), ...extraFixtureSports(env)]);
+    // Profiles with the same upstream feeds can share a fixture snapshot.
+    const rows = enabledCatalogs(env.SPORTHUB_CATALOGS);
+    const soccerFeeds = [rows.some(row => ['sport_soccer', 'league_bundesliga'].includes(row.id)),
+      rows.some(row => row.group === 'arabian_soccer'), ...selectedSoccerLeagues(rows).map(([key]) => key)];
+    const settings = JSON.stringify([env.THESPORTSDB_API_KEY || '', env.API_SPORTS_KEY || '', timeZone, soccerFeeds, ...extraFixtureSports(env)]);
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(settings)));
     settingsHash = [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('');
     cacheKey = new Request(new URL(`/.sportshub-cache/fixtures/v8/${date}/full/${settingsHash}`, origin));
@@ -452,7 +457,14 @@ export async function loadFixtures(env, fetchJson, {
     pendingFixtureRefreshes.add(cacheKey.url);
     waitUntil(build(false, true).catch(() => {}).finally(() => pendingFixtureRefreshes.delete(cacheKey.url)));
   } else if (!fresh && !canReuse) {
-    snapshot = await build(Boolean(fast));
+    if (!cacheKey) snapshot = await build(false);
+    else {
+      const key = cacheKey.url + (fast ? '#quick' : '#full');
+      if (!coldFixtures.has(key)) {
+        coldFixtures.set(key, build(Boolean(fast)).finally(() => coldFixtures.delete(key)));
+      }
+      snapshot = await coldFixtures.get(key);
+    }
   }
   return {
     ...snapshot, cached: Boolean(fresh || canReuse),

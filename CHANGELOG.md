@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- Added support for catalog pagination, genre and search parameters. Requests beyond the complete first page return an empty list without fetching the schedule again.
+- Shortened event links while retaining support for saved v1 cards.
+- Improved Live Now during slow provider responses and short outages. Concurrent schedule requests can share a fetch when the underlying feeds and dates match.
+- Filter streams by language before removing duplicates. Repeated source IDs no longer displace alternative sources. Scheduled cards opened after kickoff can discover live options.
+- Added aggregate hosted activity and diagnostics. Hosted operators should apply D1 migrations 0007 and 0008 before upgrading. Self-hosted installs do not need D1.
+
 ## 0.4.9
 
 - Serve recent verified Live Now results while refreshing sources in the background. This reduces Home timeouts on NuvioTVOS and phones.

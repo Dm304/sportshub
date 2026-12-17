@@ -1,4 +1,4 @@
-# SportsHub 0.4.9
+# SportsHub 0.5.0
 
 ![Sport-O-Hub](assets/sport-o-hub.png)
 
@@ -12,7 +12,7 @@ Sport-O-Hub brings live games, upcoming fixtures, and matchup artwork to Nuvio. 
 
 The wizard guides you through AIOStreams setup, optional catalog selection, Cloudflare deployment, and installation in Nuvio.
 
-See the [0.4.9 changelog](CHANGELOG.md) and [hosted deployment instructions](hosted/README.md).
+See the [0.5.0 changelog](CHANGELOG.md) and [hosted deployment instructions](hosted/README.md).
 
 ### Missing streams in Nuvio or seeing fewer on TV than on your phone?
 

@@ -2,8 +2,51 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
-import { hostedWorker } from '../src/hosted.js';
+import { hostedWorker, recordActivity, observe } from '../src/hosted.js';
+
+test('diagnostics deduplicate streams and affected profiles and expire window keys', async () => {
+  const database = new DatabaseSync(':memory:');
+  database.exec(readFileSync(new URL('../hosted/migrations/0008_diagnostics.sql', import.meta.url), 'utf8'));
+  const db = { prepare: sql => ({ bind: (...args) => ({ run: () => database.prepare(sql).run(...args) }) }) };
+  const hit = (day, route, status, result) => {
+    const time = Date.parse('2026-01-01T12:00:00Z') + day * 86400000;
+    return observe(db, 'private-test-token', route, status, time - 4000, result, time);
+  };
+  await Promise.all([0, 0].map(day => hit(day, 'stream', 200, { count: 0, upstream: true })));
+  await hit(0, 'artwork', 503);
+  await hit(1, 'stream', 200, { count: 2 });
+  await hit(7, 'meta', 404);
+  const rows = database.prepare('SELECT * FROM hosted_usage ORDER BY day').all();
+  assert.deepEqual(Object.values(rows[0]), ['2026-01-01', 1, 1, 1, 1]);
+  assert.deepEqual(Object.values(rows[1]), ['2026-01-02', 1, 1, 0, 1]);
+  assert.deepEqual(Object.values(rows[7]), ['2026-01-08', 0, 1, 1, 1]);
+  assert.deepEqual(Object.values(database.prepare("SELECT hits, upstream_errors, slow, avg_ms FROM hosted_diagnostics WHERE outcome='empty'").get()), [2,2,2,4000]);
+  assert.equal(database.prepare('SELECT min(day) AS d FROM diagnostic_keys').get().d, '2026-01-08');
+  assert.ok(!JSON.stringify(database.prepare('SELECT * FROM diagnostic_keys').all()).includes('private-test-token'));
+  database.close();
+});
 import addon, { makeId } from '../src/index.js';
+
+test('activity counts unique profiles across UTC days and expires window keys', async () => {
+  const database = new DatabaseSync(':memory:');
+  database.exec(readFileSync(new URL('../hosted/migrations/0007_activity.sql', import.meta.url), 'utf8'));
+  const db = { prepare: sql => ({ bind: (...args) => ({ run: () => database.prepare(sql).run(...args) }) }) };
+  const start = Date.parse('2026-12-27T00:00:00Z');
+  const hit = (token, day) => recordActivity(db, token, start + day * 86400000);
+  const totals = () => database.prepare('SELECT dau, wau FROM activity_totals ORDER BY day').all().map(Object.values);
+  await Promise.all([hit('one', 0), hit('one', 0)]);
+  assert.equal(database.prepare('SELECT count(DISTINCT fingerprint) AS n FROM activity_windows').get().n, 7);
+  await hit('two', 1);
+  await hit('one', 6);
+  await hit('one', 6);
+  await hit('three', 7);
+  assert.deepEqual(totals().slice(0, 9), [
+    [1, 1], [1, 2], [0, 2], [0, 2], [0, 2], [0, 2], [1, 2], [1, 3], [0, 2]
+  ]);
+  assert.equal(database.prepare('SELECT min(day) AS oldest FROM activity_windows').get().oldest, '2027-01-03');
+  assert.equal(database.prepare("SELECT count(*) AS n FROM hosted_activity WHERE utc_day > date('now')").get().n, 0);
+  database.close();
+});
 
 test('hosted profiles isolate credentials and keep the same install URL through edits', async t => {
   const storedImages = new Map();
@@ -23,6 +66,8 @@ test('hosted profiles isolate credentials and keep the same install URL through 
   database.exec(readFileSync(new URL('../hosted/migrations/0004_time_zone.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('../hosted/migrations/0005_clock_format.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('../hosted/migrations/0006_stream_resolution.sql', import.meta.url), 'utf8'));
+  database.exec(readFileSync(new URL('../hosted/migrations/0007_activity.sql', import.meta.url), 'utf8'));
+  database.exec(readFileSync(new URL('../hosted/migrations/0008_diagnostics.sql', import.meta.url), 'utf8'));
   const pending = [];
   const context = { waitUntil: task => pending.push(task) };
   const env = {
@@ -91,19 +136,22 @@ test('hosted profiles isolate credentials and keep the same install URL through 
     const firstCatalog = first.installUrl.replace('/manifest.json', '/catalog/tv/live_now.json');
     assert.equal((await send(first.installUrl)).status, 200);
     assert.equal((await send(firstCatalog.replace('live_now', 'missing'))).status, 404);
-    assert.equal(pending.length, 0);
+    await Promise.all(pending.splice(0));
+    assert.equal(database.prepare('SELECT affected_dau FROM hosted_usage').get().affected_dau, 1);
     assert.equal((await send(firstCatalog)).status, 200);
-    assert.equal(pending.length, 1);
+    assert.equal(pending.length, 2);
     await Promise.all(pending);
     assert.equal(database.prepare('SELECT COUNT(first_catalog_at) AS used FROM profiles').get().used, 1);
     assert.equal((await send(firstCatalog)).status, 200);
-    assert.equal(pending.length, 1);
+    await Promise.all(pending);
+    assert.equal(pending.length, 3);
+    assert.deepEqual({ ...database.prepare("SELECT dau, wau FROM activity_totals WHERE day = date('now')").get() }, { dau: 1, wau: 1 });
     const matchup = { sport: 'hockey', name: 'Toronto vs Tampa Bay', teamA: 'Toronto', teamB: 'Tampa Bay' };
     const poster = (profile, fields) => profile.installUrl.replace('/manifest.json', '/artwork/wide/' + makeId({ ...matchup, ...fields }) + '.png');
-    const firstArt = await send(poster(first, { sourceIds: [{ id: 'a' }] }));
+    const firstArt = await send(poster(first, { sourceIds: [{ provider: 'PP', id: 'a' }] }));
     assert.equal(firstArt.headers.get('x-sporthub-artwork-cache'), 'MISS');
     await Promise.all(pending);
-    const secondArt = await send(poster(second, { sourceIds: [{ id: 'b' }] }));
+    const secondArt = await send(poster(second, { sourceIds: [{ provider: 'PP', id: 'b' }] }));
     assert.equal(secondArt.headers.get('x-sporthub-artwork-cache'), 'HIT');
     assert.equal(await secondArt.text(), await firstArt.text());
     assert.equal((await send(poster(second, { upcoming: true, timeLabel: '7:00 p.m.' }))).headers.get('x-sporthub-artwork-cache'), 'MISS');
@@ -131,6 +179,9 @@ test('hosted profiles isolate credentials and keep the same install URL through 
     assert.deepEqual(await urls(asset), ['english.mp4', 'dual.mp4', 'spanish.mp4', 'unknown.mp4']);
     assert.deepEqual(requests.at(-1), { hostname: 'aio-one.example.org', search: '?profile=one', redirect: 'manual' });
     assert.deepEqual(await urls(second.installUrl), ['spanish.mp4', 'english.mp4', 'dual.mp4', 'unknown.mp4']);
+    await Promise.all(pending);
+    assert.equal(database.prepare('SELECT stream_dau FROM hosted_usage').get().stream_dau, 2);
+    assert.equal(database.prepare("SELECT hits FROM hosted_diagnostics WHERE outcome='available'").get().hits, 2);
 
     database.prepare('UPDATE profiles SET catalogs = ? WHERE catalogs = ?')
       .run(JSON.stringify(['league_fis_world_cup']), JSON.stringify(['live_now', 'league_ufc']));
