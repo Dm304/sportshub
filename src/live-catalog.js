@@ -226,13 +226,13 @@ async function discoveredLiveEvents(env, cacheOptions, scheduleCached, knownFixt
   const { cache, origin, waitUntil, waitForLiveChecks } = cacheOptions;
   if (!cache || !(env.AIOSTREAMS_MANIFEST_URL || env.NUVIO_MANIFEST_URL || env.CNC_MANIFEST_URL)) return [];
   const checkAllAddOnCards = Boolean(liveScoreboard) || env.SPORTHUB_CHECK_LIVE_ADDON_STREAMS === 'true';
-  const settings = JSON.stringify(['sports-v10', env.SPORTHUB_TIME_ZONE, env.SPORTHUB_CLOCK_FORMAT, env.AIOSTREAMS_MANIFEST_URL, env.NUVIO_MANIFEST_URL, env.CNC_MANIFEST_URL,
+  const settings = JSON.stringify(['sports-v11', env.SPORTHUB_TIME_ZONE, env.SPORTHUB_CLOCK_FORMAT, env.AIOSTREAMS_MANIFEST_URL, env.NUVIO_MANIFEST_URL, env.CNC_MANIFEST_URL,
     env.SPORTHUB_STREAM_LANGUAGES, env.SPORTHUB_MIN_STREAM_RESOLUTION, env.SPORTHUB_HIDE_COLLEGE_GAMES, checkAllAddOnCards, Boolean(liveScoreboard),
     ...(env.FETCH_AIOSTREAMS ? [env.SPORTHUB_CATALOGS?.split(",").sort()] : []),
     ...(waitForLiveChecks ? ['full-live'] : [])]);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(settings)));
   const hash = [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('');
-  const key = new Request(new URL('/.sportshub-cache/live-addons/v10/' + hash, origin));
+  const key = new Request(new URL('/.sportshub-cache/live-addons/v11/' + hash, origin));
   let previous = await Promise.resolve().then(() => cache.match(key))
     .then(response => response?.json()).catch(() => null);
   const now = Date.now();

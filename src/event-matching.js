@@ -92,6 +92,7 @@ function sportFrom(item, provider, cnc) {
   if (/\bufc\b|\bmma\b|kickboxing|wrestling|\bwwe\b|\baew\b|fight night|budo[ -]+sento(?:[ -]+championship)?|\bone championship\b|\bpfl\b/.test(all)) return 'mma';
   if (/tennis|\batp\b|\bwta\b|wimbledon/.test(all)) return 'tennis';
   if (/motorsport|formula ?1|\bf1\b|moto\s?gp|nascar/.test(all)) return 'motorsport';
+  if (/\buefa\b|\b(?:europa(?:[ -]+conference)?|conference)[ -]+league\b/.test(all)) return 'soccer';
   if (/soccer|football|premier league|champions league|bundesliga|la liga|serie a|ligue 1|\b(?:copa del rey|coppa italia|efl cup|league two|league one|fa cup|dfb pokal|coupe de france|mamelodi sundowns)\b/.test(all)) return 'soccer';
   return optionalSportFrom(item.description) || 'other';
 }
@@ -147,7 +148,7 @@ function cleanEventDescription(sport, competition, teamA, teamB, sportLabel) {
   return lines.join('\n');
 }
 function isLeagueChannel(title, teamB) {
-  return !teamB && /^(?:nfl football|national football league|mlb network(?: presents(?: .*)?)?)(?: (?:hd|fhd|uhd|4k))?$/.test(norm(title));
+  return !teamB && /^(?:nba(?: (?:tv|live|game starting soon))?|nfl football|national football league|mlb network(?: presents(?: .*)?)?)(?: (?:hd|fhd|uhd|4k))?$/.test(norm(title));
 }
 // Some merged StremVerse cards carry the competition only in a provider label.
 function mergedCompetition(id) {
@@ -160,7 +161,7 @@ function mergedCompetition(id) {
     for (const pair of pairs.slice(0, 24)) {
       if (typeof pair?.[1] !== 'string' || !pair[1].startsWith('pro/')) continue;
       const label = decode(pair[1].slice(4)).split('-')[0].trim();
-      if (TOP_SOCCER.test(norm(label)) || /^(?:efl cup|league one|league two)$/i.test(label)) return label;
+      if (isUefaSoccer(soccerCompetition(label)) || TOP_SOCCER.test(norm(label)) || /^(?:efl cup|league one|league two)$/i.test(label)) return label;
     }
   } catch { /* Opaque provider IDs are also valid. */ }
   return '';

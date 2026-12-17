@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- Recognize UEFA Conference League and Europa League matches as soccer, including the former Europa Conference League name. Route them to their matching league catalogs. Hide generic NBA channel cards without a matchup while keeping named games.
+
 ## 0.5.0
 
 - Added support for catalog pagination, genre and search parameters. Requests beyond the complete first page return an empty list without fetching the schedule again.

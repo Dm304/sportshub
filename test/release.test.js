@@ -112,3 +112,28 @@ test('duplicate source references leave room for a working alternative', async (
   assert.equal((await response.json()).streams.length, 1);
   assert.equal(calls.length, 2);
 });
+
+import { eventFrom, matchesCatalog } from '../src/event-matching.js';
+
+test('generic NBA listings are excluded while real games survive', () => {
+  const card = name => eventFrom({ id: 'nuvio_sport_1', name, league: 'NBA', releaseInfo: 'LIVE' }, 'NUVIO');
+  assert.equal(card('NBA'), null);
+  assert.equal(card('NBA HD'), null);
+  assert.equal(card('Toronto vs Boston').sport, 'basketball');
+});
+
+import { catalogs } from '../docs/catalogs.js';
+
+test('UEFA matches appear in soccer and the correct competition only', () => {
+  for (const [league, expected] of [['UEFA Conference League','conference_league'],
+    ['UEFA Europa Conference League','conference_league'], ['UEFA Europa League','europa_league']]) {
+    const card = eventFrom({ id: 'nuvio_sport_1', name: 'AFC Ajax vs Getafe',
+      description: 'LIVE\nCompetition: ' + league }, 'NUVIO');
+    assert.equal(card.sport, 'soccer');
+    const matches = id => matchesCatalog(card, catalogs.find(row => row.id === id));
+    assert.ok(matches('league_' + expected));
+    assert.ok(matches('sport_soccer'));
+    assert.ok(!matches('sport_other'));
+    assert.ok(!matches('league_' + (expected === 'conference_league' ? 'europa_league' : 'conference_league')));
+  }
+});
